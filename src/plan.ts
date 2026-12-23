@@ -55,7 +55,7 @@ export async function planGrid(request: GridInput) {
     const cost = price.times(qty).times(ctx.contractSize);
     const level: Level = {index, price:price.toFixed(), side, quantity:qty.toFixed(), notional:cost.toFixed()};
     if (seen.has(level.price)) level.skip = 'duplicate_tick';
-    else if (price.gte(mid.minus(band)) && price.lte(mid.plus(band))) level.skip = 'near_mid';
+    else if (raw.gte(mid.minus(band)) && raw.lte(mid.plus(band))) level.skip = 'near_mid';
     else if (qty.isZero() || qty.lt(ctx.minQty ?? 0) || cost.lt(ctx.minNotional ?? 0)) level.skip = 'below_venue_min';
     else if (cost.gt(orderCap) || total.plus(cost).gt(totalCap) || open >= maxOpenOrders ||
       (ctx.maxQty !== null && qty.gt(ctx.maxQty))) {

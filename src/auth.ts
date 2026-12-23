@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { Exchange, Market } from './types.js';
+import { exchanges, type Exchange, type Market } from './types.js';
 
 export function rejectTrace() {
   if (['GATETRACE', 'KUCOINTRACE', 'CBTRACE', 'KRAKENTRACE', 'HTXTRACE', 'NODE_DEBUG'].some(k => process.env[k]))
@@ -17,6 +17,7 @@ export function prefix(exchange: Exchange, market: Market) {
 }
 
 export function account(exchange: Exchange, market: Market) {
+  if (!exchanges.includes(exchange) || !['spot','perp'].includes(market)) throw new Error('Invalid venue or market');
   rejectTrace();
   const key = prefix(exchange, market);
   let identity: string;

@@ -1,7 +1,6 @@
 import { Decimal } from 'decimal.js';
 
-// Input bounds keep all intermediate products and grid decisions exact. A division
-// used solely to display recurring base dust is rounded separately by the caller.
+// Keep precision local to this package, including for non-terminating ratios.
 export const D = Decimal.clone({ precision: 512 });
 
 export function decimal(value: unknown, label: string): Decimal {
