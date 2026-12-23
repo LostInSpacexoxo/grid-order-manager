@@ -104,3 +104,40 @@ for (const signal of ['SIGINT', 'SIGTERM'])
     assert.equal(foreign.status, 'open');
     assert(own.every((r) => r.status === 'cancelled'));
   });
+
+test('README CLI and all twelve ESM fixture rows are byte-exact', () => {
+  const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+  const [command, example] = [
+    readme.match(/```sh\nnpx grid-order-manager (plan [^\n]+)\n```/)[1],
+    readme.match(/```js\n([\s\S]*?)```/)[1],
+  ];
+  const outputs = [...readme.matchAll(/```text\n([\s\S]*?)```/g)].map((m) => m[1]);
+  assert.equal(cli(command.split(' '), {}), outputs[0]);
+  assert.equal(
+    execFileSync(process.execPath, ['--import', './test/offline.mjs', '--input-type=module', '-e', example], {
+      encoding: 'utf8',
+    }),
+    outputs[1],
+  );
+});
+
+test(
+  'process death between send and ack releases the lock and resumes by client ID',
+  { skip: process.platform !== 'linux' },
+  async (t) => {
+    const { env, journal, ledger } = setup(t);
+    const args = ['run', ...fixture, '--live', '--journal', journal, '--format', 'json'];
+    const child = spawn(process.execPath, [...base, ...args], {
+      env: { ...env, GRID_TEST_CRASH_AFTER_SEND: '1' },
+      stdio: 'ignore',
+    });
+    assert.deepEqual(await once(child, 'exit'), [null, 'SIGKILL']);
+    const before = journalStatus(journal);
+    assert.equal(before.unconfirmedClientOrderIds.length, 1);
+    const after = JSON.parse(cli(args, env));
+    assert.equal(after.openManagedOrderIds.length, 4);
+    assert.equal(after.unconfirmedClientOrderIds.length, 0);
+    assert.equal(after.orders[0].clientId, before.unconfirmedClientOrderIds[0]);
+    assert.equal(JSON.parse(readFileSync(ledger)).length, 5);
+  },
+);

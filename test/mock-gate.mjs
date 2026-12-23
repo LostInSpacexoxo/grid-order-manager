@@ -13,6 +13,7 @@ Object.assign(RestClient.prototype, {
     const r = { ...params, id: 'managed-' + rows.length, status: 'open', left: params.amount };
     rows.push(r);
     write(rows);
+    if (process.env.GRID_TEST_CRASH_AFTER_SEND === '1') process.kill(process.pid, 'SIGKILL');
     return r;
   },
   getSpotOrder({ order_id }) {
