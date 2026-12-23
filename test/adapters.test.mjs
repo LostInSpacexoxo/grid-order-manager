@@ -144,3 +144,45 @@ for (const [exchange, market, symbol, Client, meta, wrap, book, prices] of cases
   });
 }
 
+
+import { planGrid } from '../dist/index.js';
+import { clientId } from '../dist/trading/order.js';
+import { gate } from '../dist/trading/gate.js';
+import { kucoin } from '../dist/trading/kucoin.js';
+import { coinbase } from '../dist/trading/coinbase.js';
+import { kraken } from '../dist/trading/kraken.js';
+import { htx } from '../dist/trading/htx.js';
+import { hyperliquid } from '../dist/trading/hyperliquid.js';
+
+const submissions = [
+  [gate, 'submitSpotOrder', a=>[a.currency_pair,a.amount,a.price,a.text,a.side,a.time_in_force], 'poc', ()=>({id:'123'})],
+  [gate, 'submitFuturesOrder', a=>[a.contract,String(a.size).replace('-',''),a.price,a.text,a.size<0?'sell':'buy',a.tif], 'poc', ()=>({id:123})],
+  [kucoin, 'submitHFOrder', a=>[a.symbol,a.size,a.price,a.clientOid,a.side,a.postOnly],true,()=>data({orderId:'123'})],
+  [kucoin, 'submitOrder', a=>[a.symbol,String(a.size),a.price,a.clientOid,a.side,a.postOnly],true,()=>data({orderId:'123'})],
+  [coinbase, 'submitOrder', a=>{const l=a.order_configuration.limit_limit_gtc;return [a.product_id,l.base_size,l.limit_price,a.client_order_id,a.side.toLowerCase(),l.post_only]},true,()=>({success:true,success_response:{order_id:'123'}})],
+  [coinbase, 'submitSell', a=>[a.instrument_name,String(a.contracts),String(a.price),a.label,'sell',a.post_only && a.reject_post_only],true,a=>({order:{order_id:'123',label:a.label}})],
+  [kraken, 'submitOrder', a=>[a.pair,a.volume,a.price,a.cl_ord_id,a.type,a.oflags],'post',()=>result({txid:['123']})],
+  [kraken, 'submitOrder', a=>[a.symbol,String(a.size),String(a.limitPrice),a.cliOrdId,a.side,a.orderType],'post',()=>({sendStatus:{status:'placed',order_id:'123'}})],
+  [htx, 'submitOrder', a=>[a.symbol,a.amount,a.price,a['client-order-id'],a.type.split('-')[0],a.type],'sell-limit-maker',()=>data('123')],
+  [htx, 'submitMultiAssetOrder', a=>[a.contract_code,a.volume,a.price,a.client_order_id,a.side,a.type],'post_only',()=>data({order_id:'123'})],
+  ...Array.from({length:2},()=>[hyperliquid, 'submitOrder', a=>{const [r]=a.orders;return [r.a,r.s,r.p,r.c,r.b?'buy':'sell',r.t.limit.tif]},'Alo',()=>({status:'ok',response:{data:{statuses:[{resting:{oid:123}}]}}})]),
+];
+for (const [i,[exchange,market,symbol,Client]] of cases.entries()) {
+  test(exchange+' '+market+' rounds and submits native maker order', async t=>{
+    const p = await planGrid({exchange,market,symbol,fixture:true,lowerPrice:'48000.00123',upperPrice:'52000.00123',grids:2,quotePerGrid:'100'});
+    const level = p.levels[1];
+    assert.equal(level.skip,undefined);
+    if(exchange==='hyperliquid') assert.equal(level.price,'52001');
+    const [factory,method,extract,post,ack] = submissions[i];
+    const tag=clientId(exchange,market);
+    t.mock.method(Client.prototype,method,a=>{
+      assert.deepEqual(extract(a),[p.instrument,level.quantity,level.price,tag,'sell',post]);
+      return ack(a);
+    });
+    const previous=process.env.HTX_SPOT_ACCOUNT_ID;
+    process.env.HTX_SPOT_ACCOUNT_ID='123';
+    t.after(()=>previous===undefined?delete process.env.HTX_SPOT_ACCOUNT_ID:process.env.HTX_SPOT_ACCOUNT_ID=previous);
+    const gateway = factory===hyperliquid ? factory(p,undefined,undefined) : factory(p,{});
+    assert.equal(await gateway.place({...level,clientId:tag}),'123');
+  });
+}
