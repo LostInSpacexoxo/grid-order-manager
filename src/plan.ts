@@ -21,7 +21,8 @@ function snap(price: Decimal, ctx: VenueContext, up: boolean) {
 
 export async function planGrid(request: GridInput) {
   const input = { ...request };
-  const lower = positive(input.lowerPrice, 'lowerPrice'), upper = positive(input.upperPrice, 'upperPrice');
+  const lower = positive(input.lowerPrice, 'lowerPrice'),
+    upper = positive(input.upperPrice, 'upperPrice');
   if (upper.lte(lower)) throw new Error('upperPrice must exceed lowerPrice');
   const grids = integer(input.grids, 'grids', 2, 50);
   const mode = input.mode ?? 'arithmetic';
@@ -35,30 +36,51 @@ export async function planGrid(request: GridInput) {
   const maxOpenOrders = integer(input.maxOpenOrders ?? 10, 'maxOpenOrders', 1);
   const fee = decimal(input.makerFeeBps ?? '10', 'makerFeeBps');
   const buffer = decimal(input.midBufferBps ?? '5', 'midBufferBps');
-  if (fee.lt(0) || fee.gte(10000) || buffer.lt(0) || buffer.gte(10000)) throw new Error('Invalid basis points');
+  if (fee.lt(0) || fee.gte(10000) || buffer.lt(0) || buffer.gte(10000))
+    throw new Error('Invalid basis points');
   const ctx = await fetchMarketContext(input);
-  const mid = new D(ctx.midpoint), band = mid.times(buffer).div(10000);
+  const mid = new D(ctx.midpoint),
+    band = mid.times(buffer).div(10000);
   const levels: Level[] = [];
   const seen = new Set<string>();
-  let total = new D(0), buys = new D(0), sells = new D(0), open = 0, capBlocked = false;
+  let total = new D(0),
+    buys = new D(0),
+    sells = new D(0),
+    open = 0,
+    capBlocked = false;
   const intervals = grids - 1;
   // Geometric powers are irrational in general. Compute at high decimal precision,
   // then remove numerical root noise well below the supported tick precision.
   const ratio = mode === 'geometric' ? upper.div(lower).pow(new D(1).div(intervals)) : null;
   for (let index = 0; index < grids; index++) {
-    const raw = index === intervals ? upper : ratio ? lower.times(ratio.pow(index)).toSD(150)
-      : upper.minus(lower).times(index).div(intervals).plus(lower);
+    const raw =
+      index === intervals
+        ? upper
+        : ratio
+          ? lower.times(ratio.pow(index)).toSD(150)
+          : upper.minus(lower).times(index).div(intervals).plus(lower);
     const side = raw.lt(mid) ? 'buy' : 'sell';
     const price = snap(raw, ctx, side === 'sell');
     const lotCost = price.times(ctx.contractSize).times(ctx.qtyStep).times(divisor);
     const qty = lotCost.isZero() ? new D(0) : capital.divToInt(lotCost).times(ctx.qtyStep);
     const cost = price.times(qty).times(ctx.contractSize);
-    const level: Level = {index, price:price.toFixed(), side, quantity:qty.toFixed(), notional:cost.toFixed()};
+    const level: Level = {
+      index,
+      price: price.toFixed(),
+      side,
+      quantity: qty.toFixed(),
+      notional: cost.toFixed(),
+    };
     if (seen.has(level.price)) level.skip = 'duplicate_tick';
     else if (raw.gte(mid.minus(band)) && raw.lte(mid.plus(band))) level.skip = 'near_mid';
-    else if (qty.isZero() || qty.lt(ctx.minQty ?? 0) || cost.lt(ctx.minNotional ?? 0)) level.skip = 'below_venue_min';
-    else if (cost.gt(orderCap) || total.plus(cost).gt(totalCap) || open >= maxOpenOrders ||
-      (ctx.maxQty !== null && qty.gt(ctx.maxQty))) {
+    else if (qty.isZero() || qty.lt(ctx.minQty ?? 0) || cost.lt(ctx.minNotional ?? 0))
+      level.skip = 'below_venue_min';
+    else if (
+      cost.gt(orderCap) ||
+      total.plus(cost).gt(totalCap) ||
+      open >= maxOpenOrders ||
+      (ctx.maxQty !== null && qty.gt(ctx.maxQty))
+    ) {
       capBlocked = true;
       level.skip = 'cap_blocked';
     } else {
@@ -73,12 +95,28 @@ export async function planGrid(request: GridInput) {
   const spreads = levels.slice(1).map((next, i) => {
     const start = new D(levels[i].price);
     const gross = start.isZero() ? null : new D(next.price).minus(start).div(start).times(100);
-    return { from:i, to:i+1, grossPercent:gross?.toDP(12).toFixed() ?? null,
-      netPercent:gross?.minus(fee.times(2).div(100)).toDP(12).toFixed() ?? null };
+    return {
+      from: i,
+      to: i + 1,
+      grossPercent: gross?.toDP(12).toFixed() ?? null,
+      netPercent: gross?.minus(fee.times(2).div(100)).toDP(12).toFixed() ?? null,
+    };
   });
-  return { ...ctx, mode, fixture:input.fixture === true, levels, spreads, makerFeeBps:fee.toFixed(),
-    midBufferBps:buffer.toFixed(), requiredQuote:buys.toFixed(), requiredSellQuantity:sells.toFixed(),
-    totalPlannedNotional:total.toFixed(), maxOrderNotional:orderCap.toFixed(), maxTotalNotional:totalCap.toFixed(),
-    maxOpenOrders, capBlocked };
+  return {
+    ...ctx,
+    mode,
+    fixture: input.fixture === true,
+    levels,
+    spreads,
+    makerFeeBps: fee.toFixed(),
+    midBufferBps: buffer.toFixed(),
+    requiredQuote: buys.toFixed(),
+    requiredSellQuantity: sells.toFixed(),
+    totalPlannedNotional: total.toFixed(),
+    maxOrderNotional: orderCap.toFixed(),
+    maxTotalNotional: totalCap.toFixed(),
+    maxOpenOrders,
+    capBlocked,
+  };
 }
 export type GridPlan = Awaited<ReturnType<typeof planGrid>>;

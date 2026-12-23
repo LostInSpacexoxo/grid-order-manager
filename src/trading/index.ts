@@ -3,7 +3,6 @@ import type { VenueContext } from '../types.js';
 import type { Gateway } from './order.js';
 
 export async function connect(p: VenueContext): Promise<Gateway> {
-
   if (p.exchange === 'hyperliquid')
     return (await import('./hyperliquid.js')).hyperliquid(
       p,
