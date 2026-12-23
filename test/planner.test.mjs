@@ -23,6 +23,8 @@ test('arithmetic grid, allocation, reserves and round-trip fees', async () => {
   assert.equal(p.totalPlannedNotional, '99.9');
   assert.equal(p.spreads[0].grossPercent, '2.083333333333');
   assert.equal(p.spreads[0].netPercent, '1.883333333333');
+  assert.equal(p.spreads[0].grossQuote, '0.52');
+  assert.equal(p.spreads[0].netQuote, '0.46956');
   const split = await planGrid({ ...input, quotePerGrid: undefined, totalQuote: '125' });
   assert.deepEqual(split.levels, p.levels);
 });

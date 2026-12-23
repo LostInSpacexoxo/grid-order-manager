@@ -1,15 +1,14 @@
 import { SpotClient, FuturesClient } from '@siebly/htx-api';
 import { D } from '../decimal.js';
 import { network } from '../network.js';
-import { env } from '../auth.js';
 import type { VenueContext } from '../types.js';
 import { check, observe, orderId, requireMatch, type Gateway } from './order.js';
 
-export function htx(p: VenueContext, auth: { apiKey: string; apiSecret: string }): Gateway {
+export function htx(p: VenueContext, auth: { apiKey: string; apiSecret: string }, account?: string): Gateway {
   const contract_code = p.instrument;
   if (p.market === 'spot') {
     const c = new SpotClient(auth, network);
-    const account = env('HTX_SPOT_ACCOUNT_ID');
+    requireMatch(account);
     return {
       async place(o) {
         const { data } = await c.submitOrder({

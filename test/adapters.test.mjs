@@ -245,6 +245,20 @@ const submissions = [
     () => ({ status: 'ok', response: { data: { statuses: [{ resting: { oid: 123 } }] } } }),
   ]),
 ];
+const rounded = [
+  ['BTC_USDT', '1', '52000.1', '0.00192'],
+  ['BTC_USDT', '0.0001', '52000.1', '19'],
+  ['BTC-USDT', '1', '52000.01', '0.00192307'],
+  ['XBTUSDTM', '0.001', '52000.1', '1'],
+  ['BTC-USD', '1', '52000.01', '0.00192307'],
+  ['BTC_USDC-PERPETUAL', '0.0001', '52000.1', '19'],
+  ['XBTUSD', '1', '52000.1', '0.00192307'],
+  ['PF_XBTUSD', '1', '52000.5', '0.0019'],
+  ['btcusdt', '1', '52000.01', '0.001923'],
+  ['BTC-USDT', '0.001', '52000.1', '1'],
+  ['@142', '1', '52001', '0.00192'],
+  ['BTC', '1', '52001', '0.00192'],
+];
 for (const [i, [exchange, market, symbol, Client]] of cases.entries()) {
   test(exchange + ' ' + market + ' rounds and submits native maker order', async (t) => {
     const p = await planGrid({
@@ -259,21 +273,14 @@ for (const [i, [exchange, market, symbol, Client]] of cases.entries()) {
     });
     const level = p.levels[1];
     assert.equal(level.skip, undefined);
-    if (exchange === 'hyperliquid') assert.equal(level.price, '52001');
+    assert.deepEqual([p.instrument, p.contractSize, level.price, level.quantity], rounded[i]);
     const [factory, method, extract, post, ack] = submissions[i];
     const tag = clientId(exchange, market);
     t.mock.method(Client.prototype, method, (a) => {
       assert.deepEqual(extract(a), [p.instrument, level.quantity, level.price, tag, 'sell', post]);
       return ack(a);
     });
-    const previous = process.env.HTX_SPOT_ACCOUNT_ID;
-    process.env.HTX_SPOT_ACCOUNT_ID = '123';
-    t.after(() =>
-      previous === undefined
-        ? delete process.env.HTX_SPOT_ACCOUNT_ID
-        : (process.env.HTX_SPOT_ACCOUNT_ID = previous),
-    );
-    const gateway = factory === hyperliquid ? factory(p, undefined, undefined) : factory(p, {});
+    const gateway = factory === hyperliquid ? factory(p, undefined, undefined) : factory(p, {}, '123');
     assert.equal(await gateway.place({ ...level, clientId: tag }), '123');
   });
 }

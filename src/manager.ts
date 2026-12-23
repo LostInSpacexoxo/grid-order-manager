@@ -164,7 +164,9 @@ async function counters(j: Journal, g: Gateway, target: number, halt: () => bool
   }
 }
 
-export async function executeGrid(input: GridInput, options: RunOptions = {}) {
+export async function executeGrid(request: GridInput, settings: RunOptions = {}) {
+  const input = { ...request },
+    options = { ...settings };
   const live = options.live === true;
   if (live && !options.journal) throw new Error('Live execution requires a journal');
   if (live && input.fixture) throw new Error('Fixture prices are for dry-run only');
@@ -194,7 +196,7 @@ export async function executeGrid(input: GridInput, options: RunOptions = {}) {
         throw new Error('Journal account, mode, cycle cap or grid parameters differ');
       if (!live || j.stopped) return j.status();
       if (h.plan.capBlocked) throw new Error('Grid is cap blocked');
-      const g = await venue(() => connect(h.plan));
+      const g = await venue(() => connect(h.plan, h.account));
       try {
         if (j.stopping) {
           await cleanup(j, g);
@@ -208,9 +210,9 @@ export async function executeGrid(input: GridInput, options: RunOptions = {}) {
         const initial = new Set([...j.orders.values()].filter((o) => !o.parent).map((o) => o.index));
         for (const level of h.plan.levels) {
           if (halted()) break;
-          if (!level.skip && !initial.has(level.index))
-            if (!(await submit(j, g, level.index, level.side, level.quantity)))
-              throw new Error('Order cap blocked');
+          if (level.skip || initial.has(level.index)) continue;
+          if (!(await submit(j, g, level.index, level.side, level.quantity)))
+            throw new Error('Order cap blocked');
         }
         while (!halted() && (cycles > 0 || options.maxRuntimeMs !== undefined)) {
           for (const order of j.active) {
@@ -245,7 +247,7 @@ export async function cancelManagedGrid(path: string, options: Pick<RunOptions, 
       const { plan } = j.header;
       if (j.header.account !== account(plan.exchange, plan.market))
         throw new Error('Journal account differs');
-      if (!j.stopped) await cleanup(j, await venue(() => connect(plan)));
+      if (!j.stopped) await cleanup(j, await venue(() => connect(plan, j.header!.account)));
       return j.status();
     },
     false,

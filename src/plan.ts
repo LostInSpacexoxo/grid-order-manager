@@ -95,7 +95,12 @@ export async function planGrid(request: GridInput) {
   const spreads = levels.slice(1).map((next, i) => {
     const start = new D(levels[i].price);
     const gross = start.isZero() ? null : new D(next.price).minus(start).div(start).times(100);
+    const quantity = new D(levels[i].quantity).times(ctx.contractSize);
+    const grossQuote = new D(next.price).minus(start).times(quantity);
+    const fees = new D(next.price).plus(start).times(quantity).times(fee).div(10000);
     return {
+      grossQuote: grossQuote.toFixed(),
+      netQuote: grossQuote.minus(fees).toFixed(),
       from: i,
       to: i + 1,
       grossPercent: gross?.toDP(12).toFixed() ?? null,

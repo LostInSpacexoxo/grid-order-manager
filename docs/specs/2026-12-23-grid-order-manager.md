@@ -13,3 +13,6 @@ Use decimal.js and native contract quantities throughout. Fetch market data thro
 
 ## Test plan
 Use offline SDK mocks and fixtures for normalization, payloads, rounding, caps, fills, recovery, cancellation, secret handling and README output. Run typecheck, build, offline tests and offline tarball/local-git installation checks. Provide a separate opt-in public market smoke test.
+
+## Execution semantics
+Live execution requires a journal. Exposure caps include every outstanding order in that journal. A cycle is a matched opening and closing fill, with a slot reserved for each pending closing order. Partial closing fills realize profit on the matched quantity. Journal recovery retains the original hard cycle limit. Coinbase perp aliases resolve to the native USDC-quoted Global Derivatives instrument.

@@ -184,3 +184,19 @@ test('a partially filled counter survives cancellation and realizes only its mat
   assert.equal(result.realizedGross, '0.2');
   assert.equal(result.realizedNet, '0.1902');
 });
+
+test('sell fill cycles down, cycle slots are reserved, and maxCycles persists across resumes', async (t) => {
+  const { live, inspect, rows } = setup(t);
+  await assert.rejects(executeGrid(input, { ...live, cycles: 2, maxCycles: 1 }), /Invalid cycles/);
+  inspect.mock.mockImplementation(({ order_id }) => {
+    const r = rows.get(order_id);
+    if (r.id !== '1') Object.assign(r, { status: 'closed', left: '0', avg_deal_price: r.price });
+    return r;
+  });
+  const result = await executeGrid(input, { ...live, cycles: 1, maxCycles: 1, pollMs: 1 });
+  assert.equal(result.completedCycles, 1);
+  assert.equal(result.orders[2].index, 1);
+  assert.equal(result.orders[2].side, 'buy');
+  await assert.rejects(executeGrid(input, { ...live, cycles: 2, maxCycles: 2 }), /cycle cap/);
+  assert.equal((await executeGrid(input, { ...live, cycles: 1, maxCycles: 1 })).orders.length, 3);
+});
