@@ -1,6 +1,10 @@
 # grid-order-manager
 
 ```sh
+npm install grid-order-manager
+# or run directly
+npx grid-order-manager --help
+# or from GitHub
 npm install github:LostInSpacexoxo/grid-order-manager
 ```
 
